@@ -8,6 +8,7 @@ UI.page("inventory", async function () {
   page.innerHTML = html`
     <div class="stack">
       <h2 class="page-title" style="margin:0">${I18N.t("inv_title")}</h2>
+      <div class="grid" id="stats"></div>
       <div id="low"></div>
 
       <form class="card" id="part-form">
@@ -36,7 +37,37 @@ UI.page("inventory", async function () {
     var shown = parts.filter(function (p) { return (p.name + " " + p.sku).toLowerCase().indexOf(q) !== -1; });
     var lowCount = parts.filter(function (p) { return p.qty <= p.min_qty; }).length;
 
-    $("low").innerHTML = lowCount > 0 ? html`<div class="notice">${I18N.t("inv_low_notice", { n: lowCount })}</div>` : "";
+    // ===== قيمة المخزون (على كل الأصناف، بغض النظر عن البحث) =====
+    // الكمية السالبة بتتحسب صفر عشان متقللش القيمة غلط
+    var tCost = 0, tSell = 0, tUnits = 0, noCost = 0;
+    parts.forEach(function (p) {
+      var q = Math.max(0, Number(p.qty) || 0);
+      tCost += q * (Number(p.cost) || 0);
+      tSell += q * (Number(p.price) || 0);
+      tUnits += q;
+      if (q > 0 && !(Number(p.cost) > 0)) noCost++;
+    });
+    $("stats").innerHTML = html`
+      <div class="card stat" style="--accent:var(--primary)">
+        <div class="label">${I18N.t("inv_val_cost")}</div>
+        <div class="value">${UI.money(tCost)}</div>
+        <small>${I18N.t("inv_val_cost_hint")}</small>
+      </div>
+      <div class="card stat" style="--accent:var(--info)">
+        <div class="label">${I18N.t("inv_val_sell")}</div>
+        <div class="value">${UI.money(tSell)}</div>
+      </div>
+      <div class="card stat" style="--accent:var(--success)">
+        <div class="label">${I18N.t("inv_val_profit")}</div>
+        <div class="value">${UI.money(tSell - tCost)}</div>
+      </div>
+      <div class="card stat" style="--accent:var(--purple)">
+        <div class="label">${I18N.t("inv_val_units")}</div>
+        <div class="value">${tUnits}</div>
+        <small>${I18N.t("inv_val_items", { n: parts.length })}</small>
+      </div>`;
+
+    $("low").innerHTML = (noCost > 0 ? html`<div class="notice">${I18N.t("inv_val_nocost", { n: noCost })}</div>` : "") + (lowCount > 0 ? html`<div class="notice">${I18N.t("inv_low_notice", { n: lowCount })}</div>` : "");
 
     var rows = UI.pageSlice(pg, shown, q);
     var bar = UI.pagerBar(pg, shown.length);
