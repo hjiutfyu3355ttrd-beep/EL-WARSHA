@@ -33,6 +33,15 @@
           </div>
           <h2 id="login-h2" data-i18n="login_title"></h2>
           <p class="sub" id="login-sub" data-i18n="login_sub"></p>
+          <div class="notice sub-expired" id="exp-box" hidden>
+            <h4 id="exp-title"></h4>
+            <p id="exp-body"></p>
+            <div class="se-phone" dir="ltr" id="exp-phone"></div>
+            <div class="row">
+              <a class="btn" id="exp-wa" target="_blank" rel="noopener"></a>
+              <a class="btn secondary" id="exp-call"></a>
+            </div>
+          </div>
           <form id="form">
             <div class="field"><label for="phone" id="lbl-phone" data-i18n="login_phone"></label>
               <input id="phone" type="tel" inputmode="tel" placeholder="01XXXXXXXXX" required dir="ltr" autocomplete="tel" /></div>
