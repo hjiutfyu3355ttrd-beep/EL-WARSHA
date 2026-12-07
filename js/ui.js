@@ -448,6 +448,104 @@
     return labelOf(QUOTE_STATUSES, k);
   }
 
+  // ---------- الاشتراك: تنبيه آخر 3 أيام + منع بعد الانتهاء ----------
+  // المنع الحقيقي في الداتابيز (RLS)؛ هنا بنعرض الرسالة ونطلّع المستخدم لصفحة الدخول.
+  function supportPhone() { return (window.APP_CONFIG && APP_CONFIG.SUPPORT_PHONE) || "01010422057"; }
+  function supportWa() { return (window.APP_CONFIG && APP_CONFIG.SUPPORT_WHATSAPP) || "201010422057"; }
+  function daysText(n) {
+    var t = I18N.t;
+    if (n <= 1) return t("sub_days_1");
+    if (n === 2) return t("sub_days_2");
+    return t("sub_days_n").replace("{n}", n);
+  }
+
+  function closeSubModal() {
+    var ov = document.getElementById("sub-ov");
+    if (ov && ov.parentNode) ov.parentNode.removeChild(ov);
+  }
+
+  function renderSubWarning(sub) {
+    var t = I18N.t, days = Math.max(1, sub.days_left || 1);
+    var isTrial = sub.status !== "active";
+    var title = t(isTrial ? "sub_warn_trial_title" : "sub_warn_active_title").replace("{days}", daysText(days));
+    var body = t(isTrial ? "sub_warn_trial_body" : "sub_warn_active_body");
+    var phone = supportPhone();
+    var waText = t("sub_wa_msg");
+    var waHref = "https://wa.me/" + supportWa() + "?text=" + encodeURIComponent(waText);
+    var cls = days <= 1 ? " urgent" : "";
+
+    // شريط ثابت فوق الصفحة (بيتحدّث لو اتغيّر عدد الأيام)
+    var content = document.getElementById("content");
+    var bar = document.getElementById("sub-banner");
+    if (!bar && content) {
+      bar = document.createElement("div");
+      bar.id = "sub-banner";
+      content.insertBefore(bar, content.firstChild);
+    }
+    if (bar) {
+      bar.className = "sub-banner no-print" + cls;
+      bar.innerHTML = html`<span class="sb-t">⚠️ ${title}</span>
+        <span class="sb-b">${body} <b dir="ltr">${phone}</b></span>
+        <a class="btn small" href="${waHref}" target="_blank" rel="noopener">${t("sub_wa")}</a>
+        <a class="btn small secondary" href="${"tel:" + phone}">${t("sub_call")}</a>`;
+    }
+
+    // نافذة منبثقة: مرة في كل جلسة فتح (تفتح تاني لو قفل المتصفح وفتح)
+    var seen = null;
+    try { seen = sessionStorage.getItem("ws_sub_seen"); } catch (e) {}
+    if (seen === String(days) || document.getElementById("sub-ov")) return;
+    var ov = document.createElement("div");
+    ov.id = "sub-ov";
+    ov.className = "modal-overlay no-print";
+    ov.innerHTML = html`<div class="modal card sub-modal${cls}" role="dialog" aria-modal="true" style="max-width:440px">
+      <div class="sm-ico">${days <= 1 ? "⏰" : "⚠️"}</div>
+      <h3 class="sm-title">${title}</h3>
+      <p class="sm-body">${body}</p>
+      <p class="sm-phone" dir="ltr">${phone}</p>
+      <div class="row" style="justify-content:center;gap:8px;flex-wrap:wrap">
+        <a class="btn" href="${waHref}" target="_blank" rel="noopener">${t("sub_wa")}</a>
+        <a class="btn secondary" href="${"tel:" + phone}">${t("sub_call")}</a>
+        <button type="button" class="secondary" id="sub-later">${t("sub_later")}</button>
+      </div></div>`;
+    document.body.appendChild(ov);
+    document.getElementById("sub-later").addEventListener("click", function () {
+      try { sessionStorage.setItem("ws_sub_seen", String(days)); } catch (e) {}
+      closeSubModal();
+    });
+  }
+
+  var subBusy = false;
+  // بترجّع false لو المستخدم اتمنع (واتحوّل لصفحة الدخول)
+  async function checkSubscription(force) {
+    if (DB.demoMode || subBusy) return true;
+    var S = window.Shell;
+    if (!force && S && Date.now() - (S.state.subAt || 0) < 300000) return true;
+    subBusy = true;
+    try {
+      var sub = await DB.subscription();
+      if (S) S.state.subAt = Date.now();
+      if (sub.state === "expired") {
+        try { await DB.auth.signOut(); } catch (e) {}
+        location.replace("login.html?expired=1");
+        return false;
+      }
+      var bar = document.getElementById("sub-banner");
+      if (S) S.state.subWarn = sub.state === "warning" ? sub : null;
+      if (sub.state === "warning") renderSubWarning(sub);
+      else { if (bar && bar.parentNode) bar.parentNode.removeChild(bar); closeSubModal(); }
+    } catch (e) {
+      // فشل الفحص (شبكة): مش بنمنع من الواجهة — الداتابيز بتمنع لوحدها لو الاشتراك منتهي
+    } finally {
+      subBusy = false;
+    }
+    return true;
+  }
+  // إعادة فحص دورية وعند الرجوع للتبويب (عشان المنع يحصل حتى لو الشاشة مفتوحة من بدري)
+  setInterval(function () { checkSubscription(true); }, 600000);
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden) checkSubscription(false);
+  });
+
   // ---------- init: كل صفحة بتبدأ بـ  var page = await UI.init("اسم-الصفحة"); ----------
   // الهيكل (القائمة الجانبية + الشريط العلوي) بيتبني مرة واحدة في js/shell.js وبيفضل ثابت طول الجلسة؛
   // init هنا بس بتحدّث "الصفحة النشطة" وبتتأكد من تسجيل الدخول، وبترجّع العنصر اللي الصفحة بتكتب فيه
@@ -479,12 +577,19 @@
         }
         if (!session) { location.replace("login.html"); return null; }
         S.state.checkedAt = Date.now();
+        if (!(await checkSubscription(true))) return null;
         S.setUser(session.user);
         await loadCurrency(session.user && session.user.id);
       }
     } else if (!S.state.currencyLoaded) {
       await loadCurrency("demo");
       S.state.currencyLoaded = true;
+    }
+
+    // فحص الاشتراك الدوري (كل 5 دقايق على الأكتر) + إعادة رسم التنبيه بعد أي تنقل
+    if (!DB.demoMode) {
+      if (!(await checkSubscription(false))) return null;
+      if (!document.getElementById("sub-banner") && S.state.subWarn) renderSubWarning(S.state.subWarn);
     }
 
     // ---- صلاحية الأدمن ----
@@ -582,6 +687,7 @@
     toast: toast,
     guard: guard,
     init: init,
+    checkSubscription: checkSubscription,
     page: page,
     go: go,
     setShopName: setShopName,

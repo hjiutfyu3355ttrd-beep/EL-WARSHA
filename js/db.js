@@ -489,6 +489,33 @@
     if (res.error) throw new Error(res.error.message);
   }
 
+  // ---------- الاشتراك (30 يوم) ----------
+  // بترجّع { state: ok|warning|expired|suspended|none, days_left, status, ends_at, is_admin }.
+  // المنع الحقيقي في الداتابيز (current_shop_id بترجّع NULL للورشة المنتهية)؛ ده بس عشان الواجهة تعرض رسالة.
+  async function subscription() {
+    if (demoMode) return { state: "ok", days_left: null, is_admin: true };
+    await ensureClient();
+    var res = await client.rpc("my_subscription");
+    if (res.error) throw new Error(res.error.message);
+    return (res.data && res.data[0]) || { state: "none" };
+  }
+
+  // الأدمن: تفعيل/تجديد 30 يوم (من آخر انتهاء لو لسه ساري، وإلا من النهارده). بيرجّع التاريخ الجديد.
+  async function adminActivateShop(id, days) {
+    days = days || 30;
+    if (demoMode) {
+      var shop = readLocal("shops").filter(function (s) { return s.id === id; })[0];
+      var base = shop && shop.trial_ends_at && new Date(shop.trial_ends_at) > new Date() ? new Date(shop.trial_ends_at) : new Date();
+      base.setDate(base.getDate() + days);
+      await update("shops", id, { status: "active", trial_ends_at: base.toISOString() });
+      return base.toISOString();
+    }
+    await ensureClient();
+    var res = await client.rpc("admin_activate_shop", { p_id: id, p_days: days });
+    if (res.error) throw new Error(res.error.message);
+    return res.data;
+  }
+
   // الأدمن بس: بيرجّع كلمة سر مؤقتة للورشة (من الـ Edge Function)
   async function adminResetPassword(ownerEmail) {
     if (demoMode) return "Demo1234";
@@ -528,6 +555,8 @@
     syncSalaryAccruals: syncSalaryAccruals,
     adminListShops: adminListShops,
     adminUpdateShop: adminUpdateShop,
+    adminActivateShop: adminActivateShop,
+    subscription: subscription,
     resetDemo: resetDemo,
   };
 })();

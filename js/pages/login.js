@@ -35,6 +35,24 @@
     if (hp) hp.textContent = I18N.t("login_hero");
   }
   applyLoginI18n();
+
+  // رسالة انتهاء الاشتراك (بعد المنع من الداخل أو بعد محاولة دخول لحساب منتهي)
+  function showExpired() {
+    var cfg = window.APP_CONFIG || {};
+    var phone = cfg.SUPPORT_PHONE || "01010422057";
+    var wa = cfg.SUPPORT_WHATSAPP || "201010422057";
+    document.getElementById("exp-title").textContent = "⛔ " + I18N.t("sub_expired_title");
+    document.getElementById("exp-body").textContent = I18N.t("sub_expired_body");
+    document.getElementById("exp-phone").textContent = phone;
+    var a = document.getElementById("exp-wa");
+    a.textContent = I18N.t("sub_wa");
+    a.href = "https://wa.me/" + wa + "?text=" + encodeURIComponent(I18N.t("sub_wa_msg") + " " + (document.getElementById("phone").value || ""));
+    var c = document.getElementById("exp-call");
+    c.textContent = I18N.t("sub_call");
+    c.href = "tel:" + phone;
+    document.getElementById("exp-box").hidden = false;
+  }
+  if (/[?&]expired=1/.test(location.search)) showExpired();
   var langSel = document.getElementById("login-lang");
   if (langSel) {
     langSel.addEventListener("change", function () {
@@ -69,6 +87,15 @@
     msg.textContent = "";
     try {
       await DB.auth.signIn(document.getElementById("phone").value, document.getElementById("password").value);
+      // الاشتراك منتهي؟ نطلّعه فوراً ونعرض رسالة التفعيل (لو فشل الفحص بسبب الشبكة نكمّل، والداتابيز بتمنع لوحدها)
+      var sub = null;
+      try { sub = await DB.subscription(); } catch (x) {}
+      if (sub && sub.state === "expired") {
+        await DB.auth.signOut();
+        showExpired();
+        btn.disabled = false;
+        return;
+      }
       location.href = (await DB.auth.mustChangePassword()) ? "settings.html#pw" : "index.html";
     } catch (err) {
       msg.textContent = err.message;

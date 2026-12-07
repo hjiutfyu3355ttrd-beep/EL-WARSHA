@@ -21,6 +21,13 @@ UI.page("admin", async function () {
 
   var $ = function (id) { return document.getElementById(id); };
 
+  // أيام متبقية (سالب = منتهي) أو null لو بدون انتهاء
+  function daysLeft(s) {
+    if (!s.trial_ends_at) return null;
+    return Math.ceil((new Date(s.trial_ends_at).getTime() - Date.now()) / 86400000);
+  }
+  function isExpired(s) { return s.trial_ends_at && new Date(s.trial_ends_at).getTime() < Date.now(); }
+
   function render() {
     var weekAgo = Date.now() - 7 * 86400000;
     var today = new Date().toDateString();
@@ -33,6 +40,8 @@ UI.page("admin", async function () {
       { label: I18N.t("actives"), value: count(function (s) { return s.status === "active"; }) },
       { label: I18N.t("trials"), value: count(function (s) { return s.status === "trial"; }) },
       { label: I18N.t("suspendeds"), value: count(function (s) { return s.status === "suspended"; }) },
+      { label: I18N.t("expired_n"), value: count(isExpired) },
+      { label: I18N.t("soon_n"), value: count(function (s) { var d = daysLeft(s); return d !== null && d > 0 && d <= 3; }) },
     ];
     $("stats").innerHTML = html`${stats.map(function (s) {
       return html`<div class="card"><div class="label">${s.label}</div><div class="value">${s.value}</div></div>`;
@@ -52,10 +61,15 @@ UI.page("admin", async function () {
                   <td>${s.name}</td>
                   <td dir="ltr" style="text-align:start">${DB.auth.emailToPhone(s.owner_email)}</td>
                   <td>${UI.dateAr(s.created_at)}</td>
-                  <td><span class="badge ${s.status}">${STATUS_LABEL[s.status] || s.status}</span></td>
-                  <td>${s.trial_ends_at ? UI.dateAr(s.trial_ends_at) : "—"}</td>
+                  <td>${isExpired(s)
+                    ? html`<span class="badge suspended">${I18N.t("st_expired")}</span>`
+                    : html`<span class="badge ${s.status}">${STATUS_LABEL[s.status] || s.status}</span>`}</td>
+                  <td>${s.trial_ends_at ? html`${UI.dateAr(s.trial_ends_at)}
+                    <span class="admin-days ${isExpired(s) ? "bad" : daysLeft(s) <= 3 ? "soon" : ""}">${isExpired(s)
+                      ? I18N.t("sub_over_n").replace("{n}", Math.max(1, -Math.floor((new Date(s.trial_ends_at).getTime() - Date.now()) / 86400000)))
+                      : I18N.t("sub_left_n").replace("{n}", daysLeft(s))}</span>` : "—"}</td>
                   <td><div class="row">
-                    ${s.status !== "active" ? html`<button class="small" data-action="activate" data-id="${s.id}">${I18N.t("activate")}</button>` : ""}
+                    <button class="small" data-action="activate" data-id="${s.id}">${I18N.t("activate_30")}</button>
                     ${s.status !== "suspended" ? html`<button class="danger small" data-action="suspend" data-id="${s.id}">${I18N.t("suspend")}</button>` : ""}
                     <button class="secondary small" data-action="extend" data-id="${s.id}">${I18N.t("extend_trial")}</button>
                     <button class="secondary small" data-action="resetpw" data-id="${s.id}">${I18N.t("reset_pw")}</button>
@@ -87,12 +101,16 @@ UI.page("admin", async function () {
         window.prompt(I18N.t("reset_pw_done"), pw);
         return;
       }
-      if (action === "activate") await DB.adminUpdateShop(shop.id, "active", null);
-      if (action === "suspend") await DB.adminUpdateShop(shop.id, "suspended", null);
+      if (action === "activate") {
+        var newEnd = await DB.adminActivateShop(shop.id, 30);
+        UI.flash(I18N.t("sub_activated").replace("{date}", UI.dateAr(newEnd)), "success");
+      }
+      if (action === "suspend") await DB.adminUpdateShop(shop.id, "suspended", shop.trial_ends_at || null);
       if (action === "extend") {
         var base = shop.trial_ends_at && new Date(shop.trial_ends_at) > new Date() ? new Date(shop.trial_ends_at) : new Date();
         base.setDate(base.getDate() + 7);
-        await DB.adminUpdateShop(shop.id, "trial", base.toISOString());
+        // نحافظ على الحالة (مدفوع يفضل مدفوع)؛ الموقوف بس بيرجع تجربة
+        await DB.adminUpdateShop(shop.id, shop.status === "suspended" ? "trial" : shop.status, base.toISOString());
       }
       await load();
     });
