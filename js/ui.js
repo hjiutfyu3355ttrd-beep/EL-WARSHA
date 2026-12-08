@@ -490,6 +490,14 @@
         <a class="btn small secondary" href="${"tel:" + phone}">${t("sub_call")}</a>`;
     }
 
+    // تسجيل ظهور الرسالة للأدمن (الداتابيز بتمنع التكرار خلال 6 ساعات)
+    var recKey = null;
+    try { recKey = sessionStorage.getItem("ws_sub_rec"); } catch (e) {}
+    if (recKey !== String(days)) {
+      try { sessionStorage.setItem("ws_sub_rec", String(days)); } catch (e) {}
+      DB.recordSubNotice("warning", days);
+    }
+
     // نافذة منبثقة: مرة في كل جلسة فتح (تفتح تاني لو قفل المتصفح وفتح)
     var seen = null;
     try { seen = sessionStorage.getItem("ws_sub_seen"); } catch (e) {}
@@ -525,6 +533,7 @@
       var sub = await DB.subscription();
       if (S) S.state.subAt = Date.now();
       if (sub.state === "expired") {
+        try { await DB.recordSubNotice("blocked", 0); } catch (e) {}
         try { await DB.auth.signOut(); } catch (e) {}
         location.replace("login.html?expired=1");
         return false;
@@ -586,6 +595,11 @@
       S.state.currencyLoaded = true;
     }
 
+    // نبضة نشاط (للأدمن: آخر نشاط وأيام الاستخدام) — مرة كل 5 دقايق على الأكتر
+    if (!DB.demoMode && Date.now() - (S.state.hbAt || 0) > 300000) {
+      S.state.hbAt = Date.now();
+      DB.heartbeat();
+    }
     // فحص الاشتراك الدوري (كل 5 دقايق على الأكتر) + إعادة رسم التنبيه بعد أي تنقل
     if (!DB.demoMode) {
       if (!(await checkSubscription(false))) return null;

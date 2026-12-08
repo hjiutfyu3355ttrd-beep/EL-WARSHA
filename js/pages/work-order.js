@@ -53,6 +53,7 @@ UI.page("work-order", async function () {
             <div class="field"><label>${I18N.t("desc")}</label><input id="ln-desc"></div>
             <div class="field"><label>${I18N.t("qty")}</label><input id="ln-qty" type="number" min="0" step="any" value="1"></div>
             <div class="field"><label>${I18N.t("unit_price")}</label><input id="ln-price" type="number" min="0" step="any"></div>
+            <div class="field"><label>${I18N.t("ln_cost_buy")}</label><input id="ln-cost" type="number" min="0" step="any" placeholder="0"></div>
             <button>${I18N.t("add_line")}</button>
           </div>
         </form>
@@ -313,6 +314,7 @@ UI.page("work-order", async function () {
       $("ln-kind").value = "part";
       $("ln-desc").value = part.name;
       $("ln-price").value = part.price;
+      $("ln-cost").value = part.cost || 0;
     }
   });
 
@@ -359,6 +361,7 @@ UI.page("work-order", async function () {
         description: desc,
         qty: qty,
         unit_price: price,
+        unit_cost: Number($("ln-cost").value) >= 0 && $("ln-cost").value !== "" ? Number($("ln-cost").value) : (part ? Number(part.cost) || 0 : 0),
         part_id: partId || null,
       });
       if (part) await DB.update("parts", part.id, { qty: part.qty - qty });

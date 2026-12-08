@@ -476,6 +476,37 @@
     return res.data || [];
   }
 
+  // ---------- تتبع الاستخدام (الأدمن بيشوفه من صفحة الأدمن) ----------
+  // أي فشل هنا بيتجاهل: التتبع عمره ما يعطّل الشغل.
+  async function rpcQuiet(name, args) {
+    if (demoMode) return null;
+    try {
+      await ensureClient();
+      var res = await client.rpc(name, args || {});
+      return res.error ? null : res.data;
+    } catch (e) { return null; }
+  }
+  function recordLogin() { return rpcQuiet("record_login", { p_ua: (navigator.userAgent || "").slice(0, 300) }); }
+  function heartbeat() { return rpcQuiet("heartbeat"); }
+  function recordSubNotice(kind, daysLeft) { return rpcQuiet("record_sub_notice", { p_kind: kind, p_days: daysLeft == null ? null : daysLeft }); }
+
+  async function adminOverview() {
+    if (demoMode) return readLocal("shops");
+    await ensureClient();
+    var res = await client.rpc("admin_shops_overview");
+    if (res.error) throw new Error(res.error.message);
+    return res.data || [];
+  }
+  async function adminPlatformSummary() { return rpcQuiet("admin_platform_summary"); }
+  async function adminRecentEvents(limit) { return (await rpcQuiet("admin_recent_events", { p_limit: limit || 40 })) || []; }
+  async function adminShopActivity(id) {
+    if (demoMode) return { days: [], logins: [], notices: [], members: [], tables: {} };
+    await ensureClient();
+    var res = await client.rpc("admin_shop_activity", { p_shop: id });
+    if (res.error) throw new Error(res.error.message);
+    return res.data || {};
+  }
+
   async function adminUpdateShop(id, status, trialEndsAt) {
     if (demoMode) {
       return update("shops", id, { status: status, trial_ends_at: trialEndsAt });
@@ -556,6 +587,13 @@
     adminListShops: adminListShops,
     adminUpdateShop: adminUpdateShop,
     adminActivateShop: adminActivateShop,
+    recordLogin: recordLogin,
+    heartbeat: heartbeat,
+    recordSubNotice: recordSubNotice,
+    adminOverview: adminOverview,
+    adminPlatformSummary: adminPlatformSummary,
+    adminRecentEvents: adminRecentEvents,
+    adminShopActivity: adminShopActivity,
     subscription: subscription,
     resetDemo: resetDemo,
   };

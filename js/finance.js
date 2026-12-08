@@ -31,7 +31,7 @@
 
   // ينشئ فاتورة (مسودة) من أمر شغل: ينسخ البنود والخصم/الضريبة ويربط الدفعات السابقة
   async function createFromWorkOrder(orderId) {
-    var d = await Promise.all([DB.list("work_orders"), DB.list("work_order_lines"), DB.list("payments")]);
+    var d = await Promise.all([DB.list("work_orders"), DB.list("work_order_lines"), DB.list("payments"), DB.list("parts")]);
     var order = d[0].filter(function (o) { return o.id === orderId; })[0];
     if (!order) throw new Error(I18N.t("err_wo_missing"));
     var lines = d[1].filter(function (l) { return l.work_order_id === orderId; });
@@ -45,13 +45,18 @@
       discount: num(order.discount),
       tax: num(order.tax),
     });
+    var partsById = {};
+    d[3].forEach(function (p) { partsById[p.id] = p; });
     for (var i = 0; i < lines.length; i++) {
+      var pt = lines[i].part_id ? partsById[lines[i].part_id] : null;
+      var lineCost = num(lines[i].unit_cost) > 0 ? num(lines[i].unit_cost) : (pt ? num(pt.cost) : 0);
       await DB.insert("invoice_lines", {
         invoice_id: inv.id,
         kind: lines[i].kind,
         description: lines[i].description,
         qty: lines[i].qty,
         unit_price: lines[i].unit_price,
+        unit_cost: lineCost,
         sort_order: i,
       });
     }

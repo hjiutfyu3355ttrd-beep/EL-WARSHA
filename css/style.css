@@ -847,3 +847,16 @@ input[type="search"] {
 .admin-days.bad { color: #c52d33; font-weight: 700; }
 .admin-days.soon { color: #a45a06; font-weight: 700; }
 @media print { .sub-banner, .sub-modal { display: none !important; } }
+
+/* ===== صفحة الأدمن: إحصائيات الاستخدام ===== */
+.ev-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 6px 0; border-bottom: 1px dashed var(--border); font-size: 13px; }
+.ev-row:last-child { border-bottom: 0; }
+.ev-dt { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.ev-ph { color: var(--muted); }
+.ev-txt.ev-warning { color: #a45a06; font-weight: 700; }
+.ev-txt.ev-blocked { color: #c52d33; font-weight: 700; }
+.adm-modal h4 { margin: 16px 0 6px; font-size: 14px; }
+.adm-bars { display: flex; align-items: flex-end; gap: 3px; height: 70px; padding: 4px 0; }
+.adm-bar { flex: 1; min-width: 4px; background: var(--primary, #f97316); border-radius: 3px 3px 0 0; opacity: 0.85; }
+.adm-tables { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 4px 14px; font-size: 13px; }
+.adm-tables > div { display: flex; justify-content: space-between; gap: 8px; border-bottom: 1px dashed var(--border); padding: 3px 0; }

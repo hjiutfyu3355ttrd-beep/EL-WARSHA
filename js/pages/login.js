@@ -91,11 +91,13 @@
       var sub = null;
       try { sub = await DB.subscription(); } catch (x) {}
       if (sub && sub.state === "expired") {
+        await DB.recordSubNotice("blocked", 0);
         await DB.auth.signOut();
         showExpired();
         btn.disabled = false;
         return;
       }
+      await DB.recordLogin();
       location.href = (await DB.auth.mustChangePassword()) ? "settings.html#pw" : "index.html";
     } catch (err) {
       msg.textContent = err.message;
